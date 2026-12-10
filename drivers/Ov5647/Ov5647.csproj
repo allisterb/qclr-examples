@@ -1,0 +1,22 @@
+<Project>
+  <!-- OV5647 camera sensor driver, step 1 (power, I2C, chip ID, reset, register access) for the Raspberry Pi 4 under QNX:
+       a Tier 0 program (netrt1.0), C# compiled ahead of time into a static QNX executable with no GC.
+       QClr.Sdk is imported by path from the QCLR checkout this repository sits in (ext/qclr-examples);
+       set QClrSdkDir to use another. -->
+  <PropertyGroup>
+    <QClrSdkDir Condition="'$(QClrSdkDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\src\QClr.Sdk\Sdk\</QClrSdkDir>
+  </PropertyGroup>
+
+  <Import Project="$(QClrSdkDir)Sdk.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>netrt1.0</TargetFramework>
+    <RootNamespace>QClrExamples.Ov5647</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- the QNX SDP whose qcc links the executable; or set QNX_HOST and QNX_TARGET -->
+    <QClrQnxSdp Condition="'$(QClrQnxSdp)' == '' and '$(QNX_HOST)' == ''">D:\qnx800</QClrQnxSdp>
+  </PropertyGroup>
+
+  <Import Project="$(QClrSdkDir)Sdk.targets" />
+</Project>
