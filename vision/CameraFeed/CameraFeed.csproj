@@ -1,23 +1,17 @@
-<Project>
+<Project Sdk="QClr.Sdk/0.1.0-preview">
   <!-- The real-time half of the hybrid vision example (task 0023): a Tier 0 program (netrt1.0, no GC, no unsafe code)
        that streams the webcam through QClr.Usb, publishes 224x224 RGB frames into sealed shared memory, rings Tier 2's
-       doorbell and validates the results Tier 2 sends back. QClr.Sdk and QClr.Usb are imported by path from the QCLR
-       checkout this repository sits in (ext/qclr-examples); set QClrSdkDir to use another. -->
+       doorbell and validates the results Tier 2 sends back. QClr.Sdk comes from nuget.org; QClr.Usb isn't published,
+       so it comes from the QCLR checkout this repository sits in (ext/qclr-examples): set QClrUsbDir to use another.
+       The QNX SDP that links it comes from QNX_HOST and QNX_TARGET (the SDP's qnxsdp-env script), or from
+       -p:QClrQnxSdp=<SDP folder>. -->
   <PropertyGroup>
-    <QClrSdkDir Condition="'$(QClrSdkDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\src\QClr.Sdk\Sdk\</QClrSdkDir>
-    <QClrUsbDir Condition="'$(QClrUsbDir)' == ''">$(QClrSdkDir)..\..\QClr.Usb\</QClrUsbDir>
-  </PropertyGroup>
-
-  <Import Project="$(QClrSdkDir)Sdk.props" />
-
-  <PropertyGroup>
+    <QClrUsbDir Condition="'$(QClrUsbDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\src\QClr.Usb\</QClrUsbDir>
     <OutputType>Exe</OutputType>
     <TargetFramework>netrt1.0</TargetFramework>
     <RootNamespace>QClrExamples.Vision</RootNamespace>
     <!-- memory-safe C#: an unsafe block here is CS0227 -->
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
-    <!-- the QNX SDP whose qcc links the executable; or set QNX_HOST and QNX_TARGET -->
-    <QClrQnxSdp Condition="'$(QClrQnxSdp)' == '' and '$(QNX_HOST)' == ''">D:\qnx800</QClrQnxSdp>
   </PropertyGroup>
 
   <ItemGroup>
@@ -26,6 +20,4 @@
     <!-- the shim: the program compiles and links it (a referenced library's item doesn't reach the program yet) -->
     <QClrNativeSource Include="$(QClrUsbDir)native\qclr_usbdi.c" Module="qclr_usbdi" Libraries="usbdi" />
   </ItemGroup>
-
-  <Import Project="$(QClrSdkDir)Sdk.targets" />
 </Project>

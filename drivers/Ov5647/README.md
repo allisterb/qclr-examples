@@ -19,11 +19,11 @@ sensor's streaming set-up and the Pi's CSI-2 receiver.
 
 ## Build
 
-From the QCLR checkout this repository sits in (`ext/qclr-examples`), with the QNX SDP at `D:\qnx800` (or `QNX_HOST`
-and `QNX_TARGET` set; or `-p:QClrQnxSdp=...`) and ILCompiler restored once (`dotnet restore tests/tier0/Ilc.csproj`):
+With the .NET 10 SDK and a licensed QNX SDP 8.0 (`QNX_HOST` and `QNX_TARGET` set by its `qnxsdp-env` script, or
+`-p:QClrQnxSdp=<SDP folder>`). QClr.Sdk and Microsoft's ahead-of-time compiler come from nuget.org at the first build:
 
 ```powershell
-dotnet build ext/qclr-examples/drivers/Ov5647/Ov5647.csproj
+dotnet build drivers/Ov5647/Ov5647.csproj
 ```
 
 The Pi's executable is `bin/Debug/netrt1.0/qnx/aarch64/Ov5647` (about 85 KB).
