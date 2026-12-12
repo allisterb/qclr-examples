@@ -1,4 +1,4 @@
-<Project Sdk="QClr.Sdk/0.1.0-preview">
+<Project Sdk="QClr.Sdk/0.2.0-preview">
   <!-- The real-time half of the hybrid vision example (task 0023): a Tier 0 program (netrt1.0, no GC, no unsafe code)
        that streams the webcam through QClr.Usb, publishes 224x224 RGB frames into sealed shared memory, rings Tier 2's
        doorbell and validates the results Tier 2 sends back. QClr.Sdk comes from nuget.org; QClr.Usb isn't published,

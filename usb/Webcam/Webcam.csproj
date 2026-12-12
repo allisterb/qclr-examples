@@ -1,4 +1,4 @@
-<Project Sdk="QClr.Sdk/0.1.0-preview">
+<Project Sdk="QClr.Sdk/0.2.0-preview">
   <!-- A USB webcam streamed by a Tier 0 program (netrt1.0) under QNX through QClr.Usb (task 0022): C# compiled ahead
        of time into a QNX executable with no GC, and no unsafe code. QClr.Sdk comes from nuget.org; QClr.Usb isn't
        published, so it comes from the QCLR checkout this repository sits in (ext/qclr-examples): set QClrUsbDir to use
