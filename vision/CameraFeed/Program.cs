@@ -9,10 +9,16 @@
 // at the sender. Connecting to and disconnecting from Tier 2 are [Allocates]: the frame loop (Run, unmarked) returns to
 // Main for them, so the build proves (QCLR2010) the loop reaches no allocation through C#.
 //
-//   CameraFeed [frames] [--priority n]     defaults 900 frames (60 s), SCHED_FIFO 14
+// With --track it also follows a red object with the PiCar-X camera head (the webcam sits in its bracket): after each
+// frame's timed steps it finds the red pixels' centre by colour (RedFinder) and steps the pan and tilt servos towards
+// it through the Robot HAT on /dev/i2c1 (PanTilt, which holds the only unsafe code), a closed loop like SunFounder's
+// Bull Fight. The I2C driver must be running. The head is centred at start, and centred and released at the end.
 //
-// Prints the last accepted result of each frame (one write, after the frame's timed steps), then frame age and
-// publish time (p50, p99, max) and every counter. Runs as root.
+//   CameraFeed [frames] [--priority n] [--track] [--red n]
+//       defaults 900 frames (60 s), SCHED_FIFO 14; --red is the least Cr - 128 counted as red (1-127, default 40)
+//
+// Prints the last accepted result of each frame (one write, after the frame's timed steps), with --track a tracking
+// line every second, then frame age and publish time (p50, p99, max) and every counter. Runs as root.
 using System;
 using QClr.Rt;
 using QClr.Rt.Qnx;
@@ -78,6 +84,11 @@ struct Feed
     public long ShownLatency;
     public long First, Last, CreditSince, LastHelloNs, MaxAge, MaxPublish, MaxReconnect, Dropped, Accepted, Backlog,
         CreditTimeouts, Connects, Replacements, Disconnects, SendErrors, ReceiveErrors;
+
+    // --track: the threshold, the head's angles (tenths of a degree), the last frame's find, and counters
+    public bool Tracking;
+    public int RedThreshold, PanTenths, TiltTenths, TrackX, TrackY, TrackSamples;
+    public long MaxTrack, Seen, Moves, ServoErrors;
 }
 
 static class Program
@@ -88,13 +99,20 @@ static class Program
     const int DefaultPriority = 14, Tier2Priority = 10, PulseBudget = 8, PulsePool = 16;
     const int EBADF = 9, ENXIO = 6, ETIMEDOUT = 260;
 
+    // tracking: at least MinSamples red pairs; a step is the centre's offset in pixels × Gain / 1000 tenths, none
+    // within DeadBand pixels, at most MaxStep; the head stays within ±Limit
+    const int DefaultRed = 40, MinSamples = 30, Gain = 500, DeadBand = 10, MaxStep = 80, Limit = 350;
+    const int PanSign = 1, TiltSign = -1;
+    const string HatBus = "/dev/i2c1";
+
     // exit status for a failed start-up step (the camera's own failures use UvcErrorExtensions.FailReason)
     const int StartFailed = 3;
 
     static FrameStorage storage;
     static SeqTable published;
     static TimeTable completed;
-    static Histogram ages, publishes;
+    static Histogram ages, publishes, tracks;
+    static PanTilt head;
     static RejectCounts rejects;
     static LineBuffer lineBuffer;
 
@@ -102,11 +120,18 @@ static class Program
     [Allocates]
     static int Main()
     {
-        int count = 900, priority = DefaultPriority;
-        if (!ParseArguments(ref count, ref priority))
+        int count = 900, priority = DefaultPriority, red = DefaultRed;
+        bool tracking = false;
+        if (!ParseArguments(ref count, ref priority, ref tracking, ref red))
         {
-            Runtime.WriteLine("usage: CameraFeed [frames] [--priority n]");
+            Runtime.WriteLine("usage: CameraFeed [frames] [--priority n] [--track] [--red n]");
             return 2;
+        }
+
+        if (tracking)
+        {
+            Require(head.Open(HatBus), "opening the Robot HAT on /dev/i2c1");
+            Require(head.Move(0, 0), "centring the camera head");
         }
 
         UvcCamera.Open(0, 2000, out var camera).Check();
@@ -117,6 +142,8 @@ static class Program
             {
                 var feed = default(Feed);
                 feed.Count = count;
+                feed.Tracking = tracking;
+                feed.RedThreshold = red;
                 feed.OwnPid = Process.Id;
                 feed.Coid = -1;
                 feed.HelloScoid = -1;
@@ -133,6 +160,12 @@ static class Program
                 Runtime.Write(priority);
                 Runtime.Write(" frames=");
                 Runtime.Write(count);
+                if (tracking)
+                {
+                    Runtime.Write(" track red=");
+                    Runtime.Write(red);
+                }
+
                 Runtime.WriteLine("");
 
                 for (var outcome = Run(ref feed, stream, memory); outcome != Outcome.Done; outcome = Run(ref feed, stream, memory))
@@ -160,6 +193,17 @@ static class Program
             }
 
             camera.Close().Check();
+        }
+
+        if (tracking)
+        {
+            int error = head.Move(0, 0);
+            int released = head.Release();
+            head.Close();
+            if ((error | released) != 0)
+            {
+                Runtime.WriteLine("[T0] the camera head wasn't centred and released: reset the HAT (RST)");
+            }
         }
 
         return 0;
@@ -193,6 +237,16 @@ static class Program
             }
 
             Record(ref publishes, Clock.MonotonicNanoseconds - start, ref feed.MaxPublish);
+            // tracking after the timed steps, so frame age and publish time compare with untracked runs
+            if (feed.Tracking)
+            {
+                Track(ref feed, frame);
+                if (feed.Frames % Fps == 0)
+                {
+                    ShowTrack(feed);
+                }
+            }
+
             // at most one result line a frame, one write, outside the timed steps
             if (feed.Show)
             {
@@ -206,6 +260,67 @@ static class Program
         }
 
         return Outcome.Done;
+    }
+
+    // finds the red centre and steps the head towards it; nothing seen, or within the dead band: the head stays
+    static void Track(ref Feed feed, ReadOnlySpan<byte> frame)
+    {
+        long start = Clock.MonotonicNanoseconds;
+        bool seen = RedFinder.Find(frame, Width, Height, feed.RedThreshold, MinSamples, out int x, out int y,
+            out feed.TrackSamples);
+        feed.TrackX = seen ? x : -1;
+        feed.TrackY = seen ? y : -1;
+        if (seen)
+        {
+            feed.Seen++;
+            int pan = Clamp(feed.PanTenths + PanSign * Step(x - Width / 2), -Limit, Limit);
+            int tilt = Clamp(feed.TiltTenths + TiltSign * Step(y - Height / 2), -Limit, Limit);
+            if (pan != feed.PanTenths || tilt != feed.TiltTenths)
+            {
+                if (head.Move(pan, tilt) == 0)
+                {
+                    feed.PanTenths = pan;
+                    feed.TiltTenths = tilt;
+                    feed.Moves++;
+                }
+                else
+                {
+                    feed.ServoErrors++;
+                }
+            }
+        }
+
+        Record(ref tracks, Clock.MonotonicNanoseconds - start, ref feed.MaxTrack);
+    }
+
+    static int Step(int offset) =>
+        offset > -DeadBand && offset < DeadBand ? 0 : Clamp(offset * Gain / 1000, -MaxStep, MaxStep);
+
+    static int Clamp(int value, int low, int high) => value < low ? low : value > high ? high : value;
+
+    // the tracking state as one line, in a single write
+    static void ShowTrack(in Feed feed)
+    {
+        Span<byte> line = lineBuffer;
+        int length = 0;
+        Append(line, ref length, "[T0] track frame=");
+        Append(line, ref length, feed.Frames);
+        Append(line, ref length, feed.TrackX < 0 ? " no red" : " x=");
+        if (feed.TrackX >= 0)
+        {
+            Append(line, ref length, feed.TrackX);
+            Append(line, ref length, " y=");
+            Append(line, ref length, feed.TrackY);
+        }
+
+        Append(line, ref length, " samples=");
+        Append(line, ref length, feed.TrackSamples);
+        Append(line, ref length, " pan=");
+        Append(line, ref length, feed.PanTenths);
+        Append(line, ref length, " tilt=");
+        Append(line, ref length, feed.TiltTenths);
+        Append(line, ref length, "\n");
+        Runtime.Write(line.Slice(0, length));
     }
 
     // the seqlock's writer side: seq odd, the slot's fields and data, seq even, then latest
@@ -519,6 +634,15 @@ static class Program
         Field("receive_errors", feed.ReceiveErrors);
         Field("reconnect_us_max", feed.MaxReconnect / 1000);
         Runtime.WriteLine("");
+        if (feed.Tracking)
+        {
+            Times("track_us", tracks, feed.MaxTrack);
+            Runtime.Write("[T0] track");
+            Field("seen", feed.Seen);
+            Field("moves", feed.Moves);
+            Field("servo_errors", feed.ServoErrors);
+            Runtime.WriteLine("");
+        }
     }
 
     static void Times(string name, in Histogram histogram, long max)
@@ -553,17 +677,28 @@ static class Program
         }
     }
 
-    static bool ParseArguments(ref int count, ref int priority)
+    static bool ParseArguments(ref int count, ref int priority, ref bool tracking, ref int red)
     {
         for (int i = 1; i < Runtime.ArgumentCount; i++)
         {
             var text = Runtime.Argument(i);
-            if (IsPriorityOption(text) && i + 1 < Runtime.ArgumentCount)
+            if (Is(text, "--priority") && i + 1 < Runtime.ArgumentCount)
             {
                 if (!Parse(Runtime.Argument(++i), out priority) || priority < 1 || priority > 63)
                 {
                     return false;
                 }
+            }
+            else if (Is(text, "--red") && i + 1 < Runtime.ArgumentCount)
+            {
+                if (!Parse(Runtime.Argument(++i), out red) || red < 1 || red > 127)
+                {
+                    return false;
+                }
+            }
+            else if (Is(text, "--track"))
+            {
+                tracking = true;
             }
             else if (!Parse(text, out count) || count < 1)
             {
@@ -574,9 +709,8 @@ static class Program
         return true;
     }
 
-    static bool IsPriorityOption(ReadOnlySpan<byte> text)
+    static bool Is(ReadOnlySpan<byte> text, string option)
     {
-        const string option = "--priority";
         if (text.Length != option.Length)
         {
             return false;

@@ -17,6 +17,8 @@
   <ItemGroup>
     <Compile Include="..\Shared\FrameRing.cs" Link="Shared\FrameRing.cs" />
     <ProjectReference Include="$(QClrUsbDir)QClr.Usb.csproj" />
+    <!-- the tracking option's camera head: the Robot HAT's I2C, the unsafe code, lives in this library -->
+    <ProjectReference Include="..\PanTilt\PanTilt.csproj" />
     <!-- the shim: the program compiles and links it (a referenced library's item doesn't reach the program yet) -->
     <QClrNativeSource Include="$(QClrUsbDir)native\qclr_usbdi.c" Module="qclr_usbdi" Libraries="usbdi" />
   </ItemGroup>
