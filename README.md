@@ -8,8 +8,9 @@ Each is an SDK-style project on [QClr.Sdk](https://www.nuget.org/packages/QClr.S
 | [`usb/Webcam`](usb/Webcam) | A USB webcam (UVC, e.g. a Logitech C270) streamed by a Tier 0 program through QNX's libusbdi alone: no camera stack, no GC, no heap in the loop, no unsafe code |
 | [`vision/CameraFeed`](vision/CameraFeed) | The real-time half of a hybrid vision pipeline: Tier 0 publishes webcam frames into sealed shared memory and rings a Tier 2 (Mono) classifier |
 | [`drivers/Ov5647`](drivers/Ov5647) | A driver for the OV5647 camera sensor on the Raspberry Pi 4, over libc (power, I2C, chip ID, registers) |
+| [`sensors/Ultrasonic`](sensors/Ultrasonic) | The PiCar-X's ultrasonic distance sensor on a Raspberry Pi 4: the echo timed by polling the GPIO registers against the CPU cycle counter at real-time priority |
 
-All three are Tier 0 programs (`netrt1.0`): C# compiled ahead of time into QNX executables for x86_64 and aarch64.
+All four are Tier 0 programs (`netrt1.0`): C# compiled ahead of time into QNX executables for x86_64 and aarch64.
 
 ## Requirements
 
