@@ -1,5 +1,6 @@
-// The real-time half of the hybrid vision example (task 0023), a Tier 0 program: no GC, no heap after start-up, no
-// unsafe code. It streams the webcam at 320x240 @ 15 through QClr.Usb, center-crops and scales each frame to a 224x224
+// The real-time half of the hybrid vision example (task 0023), a Tier 0 program: no GC, no heap after start-up, and no
+// unsafe code in its own source (CS0227; the libraries it links have some). It streams the webcam at 320x240 @ 15
+// through QClr.Usb, center-crops and scales each frame to a 224x224
 // RGB tensor straight into a slot of the sealed shared memory /qclr-vision (FrameRing's layout, a seqlock per slot),
 // and rings Tier 2's doorbell with a pulse. Tier 2 (Classifier, Mono) sends back a hello and results as pulses; each is
 // validated here before it counts: the sender comes from the kernel, never from a pulse's value.
@@ -11,8 +12,11 @@
 //
 // With --track it also follows a red object with the PiCar-X camera head (the webcam sits in its bracket): after each
 // frame's timed steps it finds the red pixels' centre by colour (RedFinder) and steps the pan and tilt servos towards
-// it through the Robot HAT on /dev/i2c1 (PanTilt, which holds the only unsafe code), a closed loop like SunFounder's
-// Bull Fight. The I2C driver must be running. The head is centred at start, and centred and released at the end.
+// it through the Robot HAT on /dev/i2c1 (the PanTilt library, whose I2C bus is unsafe code), a closed loop like
+// SunFounder's Bull Fight. The I2C driver must be running. The head is centred at start, and centred and released at
+// the end. While tracking, SIGHUP, SIGINT, SIGQUIT, SIGPIPE and SIGTERM are held: one ends the run at the next frame,
+// cleanly. SIGKILL, or a fail-fast (a camera error), leaves the head holding its last angle until the next run centres
+// it (or the HAT's RST). After Fps (15) failed servo writes in a row, tracking stops and the frames go on.
 //
 //   CameraFeed [frames] [--priority n] [--track] [--red n]
 //       defaults 900 frames (60 s), SCHED_FIFO 14; --red is the least Cr - 128 counted as red (1-127, default 40)
@@ -86,8 +90,8 @@ struct Feed
         CreditTimeouts, Connects, Replacements, Disconnects, SendErrors, ReceiveErrors;
 
     // --track: the threshold, the head's angles (tenths of a degree), the last frame's find, and counters
-    public bool Tracking;
-    public int RedThreshold, PanTenths, TiltTenths, TrackX, TrackY, TrackSamples;
+    public bool Tracking, Holding, Signalled;
+    public int RedThreshold, PanTenths, TiltTenths, TrackX, TrackY, TrackSamples, ServoFailures;
     public long MaxTrack, Seen, Moves, ServoErrors;
 }
 
@@ -101,8 +105,10 @@ static class Program
 
     // tracking: at least MinSamples red pairs; a step is the centre's offset in pixels × Gain / 1000 tenths, none
     // within DeadBand pixels, at most MaxStep; the head stays within ±Limit
-    const int DefaultRed = 40, MinSamples = 30, Gain = 500, DeadBand = 10, MaxStep = 80, Limit = 350;
-    const int PanSign = 1, TiltSign = -1;
+    const int DefaultRed = 40, MinSamples = 30, Gain = 500, DeadBand = 10, MaxStep = 30, Limit = 350;
+    // on the PiCar-X head (checked on the Pi with the webcam upright in the bracket) a positive pan turns left and a
+    // positive tilt looks down, so an object right of or below the centre needs a negative pan or a positive tilt
+    const int PanSign = -1, TiltSign = 1;
     const string HatBus = "/dev/i2c1";
 
     // exit status for a failed start-up step (the camera's own failures use UvcErrorExtensions.FailReason)
@@ -112,7 +118,6 @@ static class Program
     static SeqTable published;
     static TimeTable completed;
     static Histogram ages, publishes, tracks;
-    static PanTilt head;
     static RejectCounts rejects;
     static LineBuffer lineBuffer;
 
@@ -130,8 +135,10 @@ static class Program
 
         if (tracking)
         {
-            Require(head.Open(HatBus), "opening the Robot HAT on /dev/i2c1");
-            Require(head.Move(0, 0), "centring the camera head");
+            // held before the camera starts its threads, which inherit the mask
+            Require(StopSignals.Hold(), "holding the stop signals");
+            Require(PanTilt.Open(HatBus), "opening the Robot HAT on /dev/i2c1");
+            Require(PanTilt.Move(0, 0), "centring the camera head");
         }
 
         UvcCamera.Open(0, 2000, out var camera).Check();
@@ -143,6 +150,7 @@ static class Program
                 var feed = default(Feed);
                 feed.Count = count;
                 feed.Tracking = tracking;
+                feed.Holding = tracking;
                 feed.RedThreshold = red;
                 feed.OwnPid = Process.Id;
                 feed.Coid = -1;
@@ -197,13 +205,21 @@ static class Program
 
         if (tracking)
         {
-            int error = head.Move(0, 0);
-            int released = head.Release();
-            head.Close();
+            // half a second at the centre width before the pulses stop, so the servos get there
+            int error = PanTilt.Move(0, 0);
+            long settled = Clock.MonotonicNanoseconds + Second / 2;
+            while (Clock.MonotonicNanoseconds < settled && Clock.SleepUntil(settled) != 0)
+            {
+                // a failed sleep (EINTR, say) is retried until the half second has passed
+            }
+            int released = PanTilt.Release();
+            PanTilt.Close();
             if ((error | released) != 0)
             {
                 Runtime.WriteLine("[T0] the camera head wasn't centred and released: reset the HAT (RST)");
             }
+
+            StopSignals.Restore();
         }
 
         return 0;
@@ -215,6 +231,14 @@ static class Program
         Span<int> columns = stackalloc int[FrameRing.Side];
         while (feed.Frames < feed.Count)
         {
+            // a held stop signal (tracking only) ends the run here, so Main centres and releases the head
+            // (polled while held, even after tracking stopped on a failing HAT)
+            if (feed.Signalled || (feed.Holding && StopSignals.Pending()))
+            {
+                feed.Signalled = true;
+                return Outcome.Done;
+            }
+
             // the first frame after Start may take longer (as in Webcam)
             stream.Next(feed.Frames == 0 ? 3000 : 1000, storage, out ReadOnlySpan<byte> frame, out var info).Check();
             long start = Clock.MonotonicNanoseconds;
@@ -277,15 +301,22 @@ static class Program
             int tilt = Clamp(feed.TiltTenths + TiltSign * Step(y - Height / 2), -Limit, Limit);
             if (pan != feed.PanTenths || tilt != feed.TiltTenths)
             {
-                if (head.Move(pan, tilt) == 0)
+                if (PanTilt.Move(pan, tilt) == 0)
                 {
                     feed.PanTenths = pan;
                     feed.TiltTenths = tilt;
                     feed.Moves++;
+                    feed.ServoFailures = 0;
                 }
                 else
                 {
                     feed.ServoErrors++;
+                    // a hung bus blocks each write for the driver's timeout: after Fps failed moves in a row, stop trying
+                    if (++feed.ServoFailures >= Fps)
+                    {
+                        feed.Tracking = false;
+                        Runtime.Write("[T0] track stopped: the Robot HAT isn't answering\n");
+                    }
                 }
             }
         }
@@ -634,13 +665,15 @@ static class Program
         Field("receive_errors", feed.ReceiveErrors);
         Field("reconnect_us_max", feed.MaxReconnect / 1000);
         Runtime.WriteLine("");
-        if (feed.Tracking)
+        // tracking, or stopped by the HAT failing
+        if (feed.Tracking || feed.ServoErrors > 0)
         {
             Times("track_us", tracks, feed.MaxTrack);
             Runtime.Write("[T0] track");
             Field("seen", feed.Seen);
             Field("moves", feed.Moves);
             Field("servo_errors", feed.ServoErrors);
+            Field("stopped_by_signal", feed.Signalled ? 1 : 0);
             Runtime.WriteLine("");
         }
     }
@@ -679,6 +712,7 @@ static class Program
 
     static bool ParseArguments(ref int count, ref int priority, ref bool tracking, ref int red)
     {
+        bool redGiven = false;
         for (int i = 1; i < Runtime.ArgumentCount; i++)
         {
             var text = Runtime.Argument(i);
@@ -695,6 +729,8 @@ static class Program
                 {
                     return false;
                 }
+
+                redGiven = true;
             }
             else if (Is(text, "--track"))
             {
@@ -706,7 +742,8 @@ static class Program
             }
         }
 
-        return true;
+        // --red means nothing without --track
+        return tracking || !redGiven;
     }
 
     static bool Is(ReadOnlySpan<byte> text, string option)

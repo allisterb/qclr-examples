@@ -9,14 +9,24 @@ namespace QClrExamples.Ov5647
     /// </summary>
     // SAFETY: messages are stackalloc'd at header + MaxData bytes, and send and receive are refused above MaxData, so
     // every index and the length given to devctl (header + the longer of the two) stay inside the message; the header
-    // words are 4-aligned at its start. The path buffer is 64 bytes, bounded by CopyCString.
+    // words are 4-aligned at its start (stackalloc memory is 16-byte aligned on x64 and arm64). The path buffer is 64
+    // bytes, bounded by CopyCString. fd is valid only between this instance's Open and Close: a copy of an open bus
+    // would share it, so users keep one instance and use it in place (PanTilt holds it in a static field).
     internal unsafe struct I2cBus
     {
         #region Methods
 
-        /// <summary>Opens <paramref name="path"/> (ASCII). Errno (ENOENT: no I2C driver is running for that bus).</summary>
+        /// <summary>
+        /// Opens <paramref name="path"/> (ASCII). Errno (ENOENT: no I2C driver is running for that bus; EBUSY: already
+        /// open).
+        /// </summary>
         public int Open(string path)
         {
+            if (isOpen)
+            {
+                return Libc.EBUSY;
+            }
+
             byte* name = stackalloc byte[64];
             if (!Libc.CopyCString(path, name, 64))
             {

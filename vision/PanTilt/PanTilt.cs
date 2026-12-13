@@ -5,46 +5,58 @@ namespace QClrExamples.Vision
 {
     /// <summary>
     /// The PiCar-X camera head: pan on PWM P0 and tilt on P1 of a Robot HAT (its microcontroller at I2C 0x14), over a
-    /// QNX I2C bus such as <c>/dev/i2c1</c>. Angles are in tenths of a degree, 0 centred, clamped to ±90°. Every method
-    /// returns an errno (0: done; EIO: the HAT didn't answer). No unsafe code here: the bus holds it.
+    /// QNX I2C bus such as <c>/dev/i2c1</c>. One head per HAT, so static: the bus's descriptor can't be copied. Angles
+    /// are in tenths of a degree, 0 centred, clamped to ±90°. Open, Move and Release return an errno (0: done; EIO: the
+    /// HAT didn't answer; EINVAL: not open). No unsafe code here: the bus (drivers/Ov5647/I2cBus.cs) holds it.
     /// </summary>
-    public struct PanTilt
+    public static class PanTilt
     {
         #region Methods
 
-        /// <summary>Opens <paramref name="path"/> and sets P0-P3's timer to 50 Hz.</summary>
-        public int Open(string path)
+        /// <summary>
+        /// Opens <paramref name="path"/> and sets P0-P3's timer to 50 Hz; on failure the bus is closed again.
+        /// </summary>
+        public static int Open(string path)
         {
             int error = bus.Open(path);
-            if (error == 0)
+            if (error != 0)
             {
-                error = Write(TimerPrescaler, Prescaler - 1);
+                return error;
             }
 
+            error = Write(TimerPrescaler, Prescaler - 1);
             if (error == 0)
             {
                 error = Write(TimerPeriod, Period);
             }
 
+            if (error != 0)
+            {
+                bus.Close();
+            }
+
             return error;
         }
 
-        /// <summary>Moves both servos, pan first.</summary>
-        public int Move(int panTenths, int tiltTenths)
+        /// <summary>
+        /// Moves both servos, pan first. On a tilt failure pan has already moved: a closed loop corrects it on its next
+        /// step.
+        /// </summary>
+        public static int Move(int panTenths, int tiltTenths)
         {
             int error = Write(Compare + PanChannel, Counts(panTenths));
             return error != 0 ? error : Write(Compare + TiltChannel, Counts(tiltTenths));
         }
 
         /// <summary>Stops both servos' pulses: they go limp.</summary>
-        public int Release()
+        public static int Release()
         {
             int error = Write(Compare + PanChannel, 0);
             int tilt = Write(Compare + TiltChannel, 0);
             return error != 0 ? error : tilt;
         }
 
-        public void Close() => bus.Close();
+        public static void Close() => bus.Close();
 
         /// <summary>Timer counts for an angle: 500-2500 µs for ±90°, in a 20 ms period of <see cref="Period"/> counts.</summary>
         public static int Counts(int tenths)
@@ -54,7 +66,7 @@ namespace QClrExamples.Vision
         }
 
         // the HAT's register write: the register, then the value's high and low bytes
-        private int Write(int register, int value)
+        private static int Write(int register, int value)
         {
             Span<byte> data = stackalloc byte[3];
             data[0] = (byte)register;
@@ -75,7 +87,8 @@ namespace QClrExamples.Vision
         // 72 MHz / (352 × 4095) ≈ 50 Hz
         private const int Prescaler = 352, Period = 4095;
 
-        private I2cBus bus;
+        // the only instance: used in place through this field, never copied
+        private static I2cBus bus;
 
         #endregion
     }

@@ -1,0 +1,6 @@
+synset.txt: ImageNet's 1000 class names (WordNet synset ids and names), one per line in MobileNet v2's output order.
+
+Source:   https://raw.githubusercontent.com/onnx/models/main/validated/vision/classification/synset.txt
+Fetched:  2026-12-12, one request, unchanged
+SHA-256:  acf75ef0abe89694b19056e0796401068b459c457baa30335f240c7692857355 (1000 lines, ASCII)
+Licence:  the onnx/models repository is Apache-2.0; the names come from WordNet (Princeton's WordNet licence)
