@@ -6,9 +6,9 @@ Each is an SDK-style project built with [QClr.Sdk](https://www.nuget.org/package
 
 | Tier | Target Framework | Description |
 |---|---|---|
-| 0 | `netrt1.0` | C# ahead-of-time compiled to native code. No garbage collection, no heap allocation, no managed .NET runtime. Intended for realtime application requirements.|
+| 0 | `netrt1.0` | C# ahead-of-time compiled to `x86_64` and `aarch64` native code. No heap allocation, no garbage collection, no managed .NET runtime. Intended for realtime application requirements.|
 | 1 | `netnano1.0`| A port of the [nanoCLR .NET runtime](https://github.com/allisterb/nf-interpreter/tree/qclr) to QNX together with an incremental garbage collector, providing a subset of the standard .NET runtime library. Intended for .NET processes that require more complete .NET runtime library support than Tier 0 but need better latency guarantees than the standard .NET runtime.|
-| 2 | `net10.0`| A port of the [Mono .NET runtime](https://github.com/allisterb/runtime/tree/qclr/src/mono) to QNX. Supports managed code and NuGet packages that target the full .NET 10 framework on QNX. |
+| 2 | `net10.0`| A port of the [Mono .NET runtime](https://github.com/allisterb/runtime/tree/qclr/src/mono) for .NET code and NuGet packages that target the full .NET 10 framework on QNX. |
 
 Example solutions consist of .NET processes in one or more tiers, communicating through sealed shared memory and signals. 
 

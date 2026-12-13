@@ -1,0 +1,19 @@
+<Project Sdk="QClr.Sdk/0.2.0-preview">
+  <!-- Draws on the Raspberry Pi's HDMI display with QClr.Screen (task 0026), a Tier 2 program (net10.0 on Mono): labelled
+       colour swatches, scaled text, a frame counter and a moving block. QClr.Screen isn't published, so it comes from the
+       QCLR checkout this repository sits in (set QClrScreenDir to use another). Run it as root, on a boot where QNX
+       Screen's drm-rpi5 hasn't run. -->
+  <PropertyGroup>
+    <QClrScreenDir Condition="'$(QClrScreenDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\src\QClr.Screen.Mono\</QClrScreenDir>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>QClrExamples.Screen</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(QClrScreenDir)QClr.Screen.Mono.csproj" />
+  </ItemGroup>
+</Project>

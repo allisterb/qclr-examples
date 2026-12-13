@@ -18,6 +18,9 @@
       },
       "QClr.Qnx": {
         "type": "Project"
+      },
+      "QClr.Screen": {
+        "type": "Project"
       }
     }
   }

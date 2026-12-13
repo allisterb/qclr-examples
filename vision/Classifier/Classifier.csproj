@@ -7,6 +7,7 @@
        apk, unpacked), and QClrQnxSdp the SDP whose libcatalog they need. The model is on the target, see Program.cs. -->
   <PropertyGroup>
     <QClrQnxDir Condition="'$(QClrQnxDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\src\QClr.Qnx.Mono\</QClrQnxDir>
+    <QClrScreenDir Condition="'$(QClrScreenDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\src\QClr.Screen.Mono\</QClrScreenDir>
     <QClrOrtStage Condition="'$(QClrOrtStage)' == ''">D:\qflat-ort\stage-aarch64\lib\</QClrOrtStage>
     <QClrQnxSdp Condition="'$(QClrQnxSdp)' == ''">D:\qnx800</QClrQnxSdp>
     <OutputType>Exe</OutputType>
@@ -27,6 +28,8 @@
   <ItemGroup>
     <Compile Include="..\Shared\FrameRing.cs" Link="Shared\FrameRing.cs" />
     <ProjectReference Include="$(QClrQnxDir)QClr.Qnx.Mono.csproj" />
+    <!-- QClr.Screen (task 0026) for the display option, from the same checkout -->
+    <ProjectReference Include="$(QClrScreenDir)QClr.Screen.Mono.csproj" />
     <!-- ImageNet's class names, deployed beside the program (where and when fetched: synset.PROVENANCE.txt) -->
     <None Include="synset.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

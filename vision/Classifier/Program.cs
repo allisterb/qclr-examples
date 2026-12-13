@@ -6,7 +6,8 @@
 // timing. No doorbell for 3 s, or CameraFeed gone (EBADF, ENXIO or ESRCH on a send), makes it say hello again,
 // re-mapping the memory if CameraFeed restarted (the old mapping is unmapped: one thread owns it).
 //
-//   Classifier [--model path] [--threads n] [--labels file] [--count n] [--gc-stress] [--exit-after-writer]
+//   Classifier [--model path] [--threads n] [--labels file] [--count n] [--gc-stress] [--fuzz] [--exit-after-writer]
+//              [--display]
 //
 //   --model             an .onnx file, or a folder holding exactly one (default /data/qclr-ort/model/mobilenetv2-12);
 //                       its input must be 1x3x224x224 floats and its output 1000 scores
@@ -15,7 +16,11 @@
 //                       is printed); default synset.txt beside the program, if there; without one, class indices
 //   --count             stop after n inferences (default: run until stopped)
 //   --gc-stress         allocate and drop about 50 MB per inference and collect, to show Tier 2's GC can't reach Tier 0
+//   --fuzz              no inference: once connected, send CameraFeed the bad pulses in Fuzzer.cs, then exit
 //   --exit-after-writer exit once the memory it was connected to is gone (the test tool passes it)
+//   --display           show each result on the Pi's HDMI display (QClr.Screen, task 0026): the frame it classified at 2x,
+//                       the label, score and timings; drawn after the result is sent, so it only delays the next inference.
+//                       Needs a boot without QNX Screen's drm-rpi5; if the display can't be opened, it runs without one
 //
 // Prints a [T2] line per inference, a counters line every 2 s, and a summary. QNX's ORT build prints many "Schema
 // error" lines to stderr at start: they're harmless (ONNX's operator registry is linked twice).
@@ -28,6 +33,7 @@ using System.Linq;
 using System.Threading;
 using Microsoft.ML.OnnxRuntime;
 using QClr.Qnx;
+using QClr.Screen;
 using QClrExamples.Vision;
 
 static class Program
@@ -37,6 +43,11 @@ static class Program
 
     static long inferences, skips, torn, ortErrors, badOutputs, sendErrors, hellos, rehellos;
     static int lastHelloError;
+    // the last result sent, for the display
+    static int lastBest = -1, lastPermille, lastInferMs, lastE2eMs;
+    static uint lastFrame;
+    static double postMsMax;
+    static long slowPosts;
     static volatile bool stopped;
 
     enum Sent
@@ -51,7 +62,7 @@ static class Program
         string model = "/data/qclr-ort/model/mobilenetv2-12";
         string? labelsFile = null;
         int threads = 4, count = 0;
-        bool gcStress = false, exitAfterWriter = false;
+        bool gcStress = false, fuzz = false, exitAfterWriter = false, showDisplay = false;
         for (int i = 0; i < args.Length; i++)
         {
             bool hasValue = i + 1 < args.Length;
@@ -62,9 +73,11 @@ static class Program
                 case "--threads" when hasValue && int.TryParse(args[i + 1], out threads) && threads > 0: i++; break;
                 case "--count" when hasValue && int.TryParse(args[i + 1], out count) && count > 0: i++; break;
                 case "--gc-stress": gcStress = true; break;
+                case "--fuzz": fuzz = true; break;
                 case "--exit-after-writer": exitAfterWriter = true; break;
+                case "--display": showDisplay = true; break;
                 default:
-                    Console.WriteLine("usage: Classifier [--model path] [--threads n] [--labels file] [--count n] [--gc-stress] [--exit-after-writer]");
+                    Console.WriteLine("usage: Classifier [--model path] [--threads n] [--labels file] [--count n] [--gc-stress] [--fuzz] [--exit-after-writer] [--display]");
                     return 2;
             }
         }
@@ -110,11 +123,26 @@ static class Program
         channel.Start();
         Console.WriteLine($"[T2] ready pid={channel.ProcessId} chid={channel.ChannelId} threads={threads} model={Path.GetFileName(models[0])}");
         var counters = new Timer(_ => Counters(), null, 2000, 2000);
+        Display? display = null;
+        if (showDisplay)
+        {
+            try
+            {
+                display = Display.Open();
+                Console.WriteLine($"[T2] display {display.Width}x{display.Height}");
+            }
+            catch (Exception e) when (e is DisplayException or InvalidOperationException)
+            {
+                Console.WriteLine($"[T2] no display: {e.Message}");
+            }
+        }
 
         var times = new List<double>();
         FrameReader? reader = null;
         Connection? link = null;
         bool connected = false;
+        int status = 0;
+        var firstHello = new Stopwatch();
         try
         {
             while (count == 0 || inferences < count)
@@ -134,6 +162,11 @@ static class Program
                         continue;
                     }
 
+                    if (!connected)
+                    {
+                        firstHello.Start();
+                    }
+
                     connected = true;
                 }
 
@@ -142,6 +175,13 @@ static class Program
                     // no doorbell for 3 s: say hello again, to the same CameraFeed or a new one
                     Rehello(ref reader, ref link);
                     continue;
+                }
+
+                if (fuzz)
+                {
+                    // a doorbell means CameraFeed accepted the hello
+                    status = Fuzzer.Run(reader!, link, channel.ChannelId, tensor, firstHello);
+                    break;
                 }
 
                 // a skipped read or an ORT failure is retried up to 3 times, 5 ms apart, rather than waiting a whole
@@ -174,6 +214,11 @@ static class Program
                         Rehello(ref reader, ref link);
                     }
 
+                    if (display != null && sent == Sent.Sent)
+                    {
+                        Draw(display, tensor, labels);
+                    }
+
                     if (gcStress)
                     {
                         Stress();
@@ -189,13 +234,15 @@ static class Program
             counters.Dispose();
             link?.Dispose();
             reader?.Dispose();
+            display?.Dispose();
         }
 
         times.Sort();
         Console.WriteLine($"[T2] summary inferences={inferences} skips={skips} torn={torn} ort_errors={ortErrors} bad_outputs={badOutputs} "
             + $"send_errors={sendErrors} hellos={hellos} rehellos={rehellos} gc={GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)} "
-            + $"infer_ms_median={(times.Count > 0 ? times[times.Count / 2] : 0):F1} infer_ms_max={(times.Count > 0 ? times[^1] : 0):F1}");
-        return 0;
+            + $"infer_ms_median={(times.Count > 0 ? times[times.Count / 2] : 0):F1} infer_ms_max={(times.Count > 0 ? times[^1] : 0):F1}"
+            + (showDisplay ? $" post_ms_max={postMsMax:F2} slow_posts={slowPosts}" : ""));
+        return status;
     }
 
     // input 1x3x224x224 floats (batch 1 or dynamic), output FrameRing.Classes floats
@@ -308,10 +355,69 @@ static class Program
         }
 
         double e2eMs = (IpcDiagnostics.NowNanoseconds - completedNs) / 1e6;
+        (lastBest, lastPermille, lastFrame, lastInferMs, lastE2eMs) = (best, permille, frameSeq, (int)inferMs, (int)e2eMs);
         string name = labels != null && best < labels.Length ? $" ({labels[best]})" : "";
         Console.WriteLine($"[T2] result frame={frameSeq} class={best}{name} score={permille} infer_ms={inferMs:F1} e2e_ms={e2eMs:F1}");
         return Sent.Sent;
     }
+
+    // the frame just classified at 2x on the left, the result on the right; no allocation (labels are already strings,
+    // numbers go through DrawNumber)
+    static void Draw(Display display, byte[] tensor, string[]? labels)
+    {
+        Canvas c = display.Canvas;
+        const int Scale = 2, Gap = 16;
+        int left = Gap + Side * Scale + Gap, line = 0;
+        c.Clear(0x101820);
+        c.DrawRgb(Gap, Gap, Side, Side, tensor, 0, Scale);
+        c.DrawRectangle(Gap - 1, Gap - 1, Side * Scale + 2, Side * Scale + 2, 0x808080);
+
+        c.DrawText(left, Gap, "QCLR Bull Fight", 0xFFFFFF, 2);
+        c.DrawText(left, Gap + 24, "Tier 2: Mono + ONNX", 0xA0A0A0, 1);
+        line = Gap + 56;
+        string label = labels != null && lastBest >= 0 && lastBest < labels.Length ? labels[lastBest] : "?";
+        int fit = Math.Max(1, (c.Width - left - Gap) / Canvas.MeasureText(1, 3));
+        if (label.Length <= fit)
+        {
+            c.DrawText(left, line, label, 0xFFFF00, 3);
+        }
+        else
+        {
+            int n = Math.Min(Math.Min(fit, label.Length), labelChars.Length);
+            for (int i = 0; i < n; i++)
+            {
+                labelChars[i] = label[i];
+            }
+
+            c.DrawText(left, line, labelChars, n, 0xFFFF00, 3);
+        }
+
+        line += 40;
+        Row(c, left, ref line, "class", lastBest, "");
+        Row(c, left, ref line, "score", lastPermille / 10, "%");
+        Row(c, left, ref line, "infer", lastInferMs, " ms");
+        Row(c, left, ref line, "e2e", lastE2eMs, " ms");
+        Row(c, left, ref line, "frame", (int)lastFrame, "");
+        Row(c, left, ref line, "count", (int)inferences, "");
+
+        display.Post();
+        postMsMax = Math.Max(postMsMax, display.LastPostMs);
+        if (display.LastPostMs > 5)
+        {
+            slowPosts++;
+        }
+    }
+
+    static void Row(Canvas c, int x, ref int y, string name, int value, string unit)
+    {
+        c.DrawText(x, y, name, 0xA0A0A0, 2);
+        int at = x + Canvas.MeasureText(7, 2);
+        int digits = c.DrawNumber(at, y, value, 0xFFFFFF, 2);
+        c.DrawText(at + Canvas.MeasureText(digits, 2), y, unit, 0xFFFFFF, 2);
+        y += 28;
+    }
+
+    static readonly char[] labelChars = new char[64];
 
     // about 50 MB in 1 MB arrays, kept until all are made, then dropped and collected
     static void Stress()
