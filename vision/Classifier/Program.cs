@@ -82,14 +82,14 @@ static class Program
             }
         }
 
-        string[] models = Directory.Exists(model) ? Directory.GetFiles(model, "*.onnx") : File.Exists(model) ? new[] { model } : Array.Empty<string>();
+        string[] models = Directory.Exists(model) ? Directory.GetFiles(model, "*.onnx") : File.Exists(model) ? [model] : [];
         if (models.Length != 1)
         {
             Console.WriteLine($"[T2] {model}: expected one .onnx file, found {models.Length}");
             return 2;
         }
 
-        if (labelsFile != null && !File.Exists(labelsFile))
+        if (labelsFile is not null && !File.Exists(labelsFile))
         {
             Console.WriteLine($"[T2] {labelsFile} not found: printing class indices");
         }
@@ -104,10 +104,10 @@ static class Program
             return 2;
         }
 
-        string[] inNames = { session.InputNames.Single() }, outNames = { session.OutputNames.Single() };
+        string[] inNames = [session.InputNames.Single()], outNames = [session.OutputNames.Single()];
         var input = new float[FrameRing.TensorBytes];
-        using var inputValue = OrtValue.CreateTensorValueFromMemory(input, new long[] { 1, 3, Side, Side });
-        OrtValue[] inValues = { inputValue };
+        using var inputValue = OrtValue.CreateTensorValueFromMemory(input, [1, 3, Side, Side]);
+        OrtValue[] inValues = [inputValue];
         using var runOptions = new RunOptions();
         var tensor = new byte[FrameRing.TensorBytes];
 
@@ -137,7 +137,7 @@ static class Program
             }
         }
 
-        var times = new List<double>();
+        List<double> times = [];
         FrameReader? reader = null;
         Connection? link = null;
         bool connected = false;
@@ -147,10 +147,10 @@ static class Program
         {
             while (count == 0 || inferences < count)
             {
-                if (link == null)
+                if (link is null)
                 {
                     (reader, link) = Hello(reader, channel.ChannelId);
-                    if (link == null)
+                    if (link is null)
                     {
                         if (exitAfterWriter && connected && !FrameReader.Exists())
                         {
@@ -214,7 +214,7 @@ static class Program
                         Rehello(ref reader, ref link);
                     }
 
-                    if (display != null && sent == Sent.Sent)
+                    if (display is not null && sent == Sent.Sent)
                     {
                         Draw(display, tensor, labels);
                     }
@@ -253,7 +253,7 @@ static class Program
         shape = $"input {input.ElementType.Name}[{string.Join("x", i)}], output {output.ElementType.Name}[{string.Join("x", o)}]";
         bool inputFits = input.ElementType == typeof(float) && i.Length == 4 && (i[0] == 1 || i[0] == -1) && i[1] == 3 &&
             i[2] == Side && i[3] == Side;
-        bool outputFits = output.ElementType == typeof(float) && o.Where(d => d != 1 && d != -1).SequenceEqual(new[] { FrameRing.Classes });
+        bool outputFits = output.ElementType == typeof(float) && o.Where(d => d != 1 && d != -1).SequenceEqual([FrameRing.Classes]);
         return inputFits && outputFits;
     }
 
@@ -262,7 +262,7 @@ static class Program
     static (FrameReader? Reader, Connection? Link) Hello(FrameReader? reader, int chid)
     {
         reader ??= FrameReader.TryOpen();
-        if (reader == null)
+        if (reader is null)
         {
             return (null, null);
         }
@@ -303,7 +303,7 @@ static class Program
         rehellos++;
         link?.Dispose();
         link = null;
-        if (reader != null && !reader.IsCurrent())
+        if (reader is not null && !reader.IsCurrent())
         {
             reader.Dispose();
             reader = null;
@@ -356,7 +356,7 @@ static class Program
 
         double e2eMs = (IpcDiagnostics.NowNanoseconds - completedNs) / 1e6;
         (lastBest, lastPermille, lastFrame, lastInferMs, lastE2eMs) = (best, permille, frameSeq, (int)inferMs, (int)e2eMs);
-        string name = labels != null && best < labels.Length ? $" ({labels[best]})" : "";
+        string name = labels is not null && best < labels.Length ? $" ({labels[best]})" : "";
         Console.WriteLine($"[T2] result frame={frameSeq} class={best}{name} score={permille} infer_ms={inferMs:F1} e2e_ms={e2eMs:F1}");
         return Sent.Sent;
     }
@@ -372,10 +372,10 @@ static class Program
         c.DrawRgb(Gap, Gap, Side, Side, tensor, 0, Scale);
         c.DrawRectangle(Gap - 1, Gap - 1, Side * Scale + 2, Side * Scale + 2, 0x808080);
 
-        c.DrawText(left, Gap, "QCLR Bull Fight", 0xFFFFFF, 2);
+        c.DrawText(left, Gap, "QCLR Vision", 0xFFFFFF, 2);
         c.DrawText(left, Gap + 24, "Tier 2: Mono + ONNX", 0xA0A0A0, 1);
         line = Gap + 56;
-        string label = labels != null && lastBest >= 0 && lastBest < labels.Length ? labels[lastBest] : "?";
+        string label = labels is not null && lastBest >= 0 && lastBest < labels.Length ? labels[lastBest] : "?";
         int fit = Math.Max(1, (c.Width - left - Gap) / Canvas.MeasureText(1, 3));
         if (label.Length <= fit)
         {
@@ -422,7 +422,7 @@ static class Program
     // about 50 MB in 1 MB arrays, kept until all are made, then dropped and collected
     static void Stress()
     {
-        var garbage = new List<byte[]>();
+        List<byte[]> garbage = [];
         for (int i = 0; i < 50; i++)
         {
             garbage.Add(new byte[1 << 20]);

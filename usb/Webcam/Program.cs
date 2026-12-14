@@ -16,13 +16,14 @@
 // the buffer ring (counted as overruns) but loses nothing at the bus. Compute above 15 lasting more than one URB (8 ms)
 // would (bus losses); "dropped" counts only frames the reassembler saw partly.
 using System;
+using System.Runtime.CompilerServices;
 using QClr.Rt;
 using QClr.Rt.Qnx;
 using QClr.Usb.Video;
 
 // Two 640x480 YUY2 frames: the largest mode this example streams. A static field of an inline array lands in .bss,
 // so its size shows in the program's section headers and nothing allocates it at run time.
-[System.Runtime.CompilerServices.InlineArray(640 * 480 * 2 * 2)]
+[InlineArray(640 * 480 * 2 * 2)]
 struct FrameStorage
 {
     private byte element;

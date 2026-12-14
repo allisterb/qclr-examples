@@ -127,8 +127,8 @@ allocate. That predictability is the property the white paper counts as most imp
 - **The XNNPACK delegate matters most.**
   - Python's `tflite_runtime` adds it on its own; TFLite's C API doesn't.
   - Without it, C# took 87.6 ms per invoke.
-  - QNX's package has no header for the delegate's options. `TfLite.cs` passes them as a blob and checks that the
-    thread count took.
+  - QNX's package has no header for the delegate's options. QClr.TFLite (once `TfLite.cs` here) passes them as a
+    blob and checks that the thread count took.
 - **ONNX Runtime is slower on QNX.**
   - QNX's ONNX Runtime 1.24.4 is built with the CPU provider only. Asking for XNNPACK fails with "not supported in
     this build".

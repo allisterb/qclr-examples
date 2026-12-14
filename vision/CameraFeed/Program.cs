@@ -24,47 +24,48 @@
 // Prints the last accepted result of each frame (one write, after the frame's timed steps), with --track a tracking
 // line every second, then frame age and publish time (p50, p99, max) and every counter. Runs as root.
 using System;
+using System.Runtime.CompilerServices;
 using QClr.Rt;
 using QClr.Rt.Qnx;
 using QClr.Usb.Video;
 using QClrExamples.Vision;
 
 // Two 320x240 YUY2 frames for Next.
-[System.Runtime.CompilerServices.InlineArray(Program.Width * Program.Height * 2 * 2)]
+[InlineArray(Program.Width * Program.Height * 2 * 2)]
 struct FrameStorage
 {
     private byte element;
 }
 
 // frameSeq -> what was published there (FrameRing.CheckResult's table), and when its frame completed
-[System.Runtime.CompilerServices.InlineArray(FrameRing.TableSize)]
+[InlineArray(FrameRing.TableSize)]
 struct SeqTable
 {
     private uint element;
 }
 
-[System.Runtime.CompilerServices.InlineArray(FrameRing.TableSize)]
+[InlineArray(FrameRing.TableSize)]
 struct TimeTable
 {
     private long element;
 }
 
 // 10 us buckets up to 100 ms, then one overflow bucket
-[System.Runtime.CompilerServices.InlineArray(Program.Buckets + 1)]
+[InlineArray(Program.Buckets + 1)]
 struct Histogram
 {
     private uint element;
 }
 
 // one counter per Reject reason
-[System.Runtime.CompilerServices.InlineArray((int)Reject.Connect + 1)]
+[InlineArray((int)Reject.Connect + 1)]
 struct RejectCounts
 {
     private long element;
 }
 
 // one result line, formatted before its single write
-[System.Runtime.CompilerServices.InlineArray(128)]
+[InlineArray(128)]
 struct LineBuffer
 {
     private byte element;
@@ -147,15 +148,17 @@ static class Program
             camera.Start(Width, Height, Fps, out var stream).Check();
             using (stream)
             {
-                var feed = default(Feed);
-                feed.Count = count;
-                feed.Tracking = tracking;
-                feed.Holding = tracking;
-                feed.RedThreshold = red;
-                feed.OwnPid = Process.Id;
-                feed.Coid = -1;
-                feed.HelloScoid = -1;
-                feed.Channel = Pulses.CreateChannel(true, PulsePool);
+                var feed = new Feed
+                {
+                    Count = count,
+                    Tracking = tracking,
+                    Holding = tracking,
+                    RedThreshold = red,
+                    OwnPid = Process.Id,
+                    Coid = -1,
+                    HelloScoid = -1,
+                    Channel = Pulses.CreateChannel(true, PulsePool),
+                };
                 Require(feed.Channel < 0 ? -feed.Channel : 0, "creating the result channel");
                 Require(SharedMemory.Create(FrameRing.Name, FrameRing.TotalSize, out var memory), "creating the shared memory");
                 WriteHeader(memory, feed.OwnPid, feed.Channel);
