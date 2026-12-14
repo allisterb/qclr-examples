@@ -1,4 +1,4 @@
-<Project Sdk="QClr.Sdk">
+<Project Sdk="QClr.Sdk/0.2.1-preview">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>netnano1.0</TargetFramework>
