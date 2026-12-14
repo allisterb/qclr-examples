@@ -58,6 +58,41 @@ check helps read these numbers: with the busy loops at priority 1, where they ne
 frames still slow from 52 ms to 92 ms. So the remaining slowdown comes from the Pi 4 itself with four busy cores
 (throttling, or shared cache and memory). The scheduler isn't the cause, and the language isn't either.
 
+**Timing consistency**
+
+This part follows the method of QNX and Hailo's white paper *QNX for Deterministic Physical AI Workloads*, at a much
+smaller scale. Each language gets 10 separate runs of 300 frames, alternating Python and C# so both see the same
+thermal drift.
+
+- **Threads and priority:** one TFLite thread, launched with `on -p 200f -C 2` (SCHED_FIFO 200, pinned to CPU 2). QNX
+  8 locks all memory, which stands in for the paper's `mlockall`.
+- **Run-to-run:** the spread (σ) of each run's average FPS across the 10 runs.
+- **Per-frame:** each run's frame-time σ, averaged over the runs.
+
+| metric | Python | C# on QCLR Mono | |
+|--------|--------|-----------------|---|
+| mean FPS (1 thread) | **10.09** | 9.39 | Python 7% faster (resize) |
+| run-to-run FPS σ | 0.032 | **0.014** | C# 2.3× tighter |
+| per-frame σ, whole frame | 160 µs | **75 µs** | C# 2.1× tighter |
+| per-frame σ, invoke only | 132 µs | **63 µs** | C# 2.1× tighter |
+| per-frame σ, pre | 45 µs | **28 µs** | |
+| per-frame σ, post | 6.2 µs | **0.33 µs** | |
+| frame p99 − p50 (mean over runs) | 0.34 ms | **0.21 ms** | |
+| worst frame / mean frame | 99.8 / 99.1 ms | 107.2 / 106.5 ms | both under 1% over the mean |
+| per-run frame σ range | 83 – 285 µs | 65 – 113 µs | |
+| first result after start | 811 ± 3 ms | **483 ± 9 ms** | |
+
+The most interesting row is invoke. It runs the same C++ code in both languages, yet its time varies twice as much
+under Python. A likely cause, not yet measured, is what each loop does around it:
+
+- **Python** makes new numpy arrays every frame. That includes the 600 KB input tensor, which is big enough for
+  `malloc` to map and unmap fresh memory each time. The churn disturbs the caches and memory mappings that the next
+  invoke uses.
+- **C#** reuses the same buffers and allocates nothing in the loop.
+
+On average Python is faster here, but C#'s frame times are the more predictable. That predictability is the property
+the white paper counts as most important for physical AI.
+
 ## What the numbers say
 
 - **Inference costs the same in both.** It is two thirds or more of each frame, and both languages run the same C++

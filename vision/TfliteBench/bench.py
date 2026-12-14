@@ -30,10 +30,13 @@ STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
 
 def stats(ns):
+    """p50/p90/p99/max/mean and std (population, in µs) in ms, as Program.cs's Stats."""
     ms = sorted(v / 1e6 for v in ns)
     p = lambda q: ms[min(len(ms) - 1, len(ms) * q // 100)]  # noqa: E731
+    mean = sum(ms) / len(ms)
+    std_us = (sum((v - mean) ** 2 for v in ms) / len(ms)) ** 0.5 * 1000
     return {"p50": round(p(50), 3), "p90": round(p(90), 3), "p99": round(p(99), 3), "max": round(ms[-1], 3),
-            "mean": round(sum(ms) / len(ms), 3)}
+            "mean": round(mean, 3), "std_us": round(std_us, 2)}
 
 
 def read_frame(a):

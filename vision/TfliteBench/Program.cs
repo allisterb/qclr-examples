@@ -134,13 +134,17 @@ namespace QClrExamples.Vision
             return best;
         }
 
-        /// <summary>p50/p90/p99/max/mean in ms; percentiles are the sorted value at floor(n*p/100), as bench.py.</summary>
+        /// <summary>p50/p90/p99/max/mean in ms and the population standard deviation in µs; percentiles are the sorted
+        /// value at floor(n*p/100), as bench.py.</summary>
         private static string Stats(long[] ticks)
         {
             var ms = ticks.Select(t => t * 1000.0 / Stopwatch.Frequency).OrderBy(v => v).ToArray();
             double P(int p) => ms[Math.Min(ms.Length - 1, ms.Length * p / 100)];
-            return string.Format(CultureInfo.InvariantCulture, "{{\"p50\":{0:F3},\"p90\":{1:F3},\"p99\":{2:F3},\"max\":{3:F3},\"mean\":{4:F3}}}",
-                                 P(50), P(90), P(99), ms[^1], ms.Average());
+            var mean = ms.Average();
+            var stdUs = Math.Sqrt(ms.Sum(v => (v - mean) * (v - mean)) / ms.Length) * 1000; // population, as bench.py
+            return string.Format(CultureInfo.InvariantCulture,
+                                 "{{\"p50\":{0:F3},\"p90\":{1:F3},\"p99\":{2:F3},\"max\":{3:F3},\"mean\":{4:F3},\"std_us\":{5:F2}}}",
+                                 P(50), P(90), P(99), ms[^1], mean, stdUs);
         }
 
         private static double Ms(long from, long to) => (to - from) * 1000.0 / Stopwatch.Frequency;
