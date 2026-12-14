@@ -83,15 +83,27 @@ thermal drift.
 | first result after start | 811 ± 3 ms | **483 ± 9 ms** | |
 
 The most interesting row is invoke. It runs the same C++ code in both languages, yet its time varies twice as much
-under Python. A likely cause, not yet measured, is what each loop does around it:
+under Python. A test of the obvious suspect, memory allocation, ruled it out (6 runs × 300 frames for each
+configuration, same setup):
 
-- **Python** makes new numpy arrays every frame. That includes the 600 KB input tensor, which is big enough for
-  `malloc` to map and unmap fresh memory each time. The churn disturbs the caches and memory mappings that the next
-  invoke uses.
-- **C#** reuses the same buffers and allocates nothing in the loop.
+| configuration | invoke σ | frame σ | frame p99 − p50 | GCs per run |
+|---------------|----------|---------|-----------------|-------------|
+| Python, as the codelab writes it | 174 µs | 197 µs | 0.46 ms | – |
+| Python, `--prealloc` (input array reused, frame not copied) | 149 µs | 162 µs | 0.38 ms | – |
+| C#, allocation-free loop | 71 µs | 76 µs | 0.22 ms | 0 |
+| C#, `--alloc 1` (new frame copy and input array each frame) | **64 µs** | **916 µs** | **3.46 ms** | 26 |
 
-On average Python is faster here, but C#'s frame times are the more predictable. That predictability is the property
-the white paper counts as most important for physical AI.
+- **Allocation isn't what disturbs invoke in Python.** Preallocating barely changes Python's invoke σ: its per-run
+  σ ranges from 58 to 314 µs in both modes.
+- **It doesn't in C# either.** Giving C# Python's allocation pattern leaves its invoke σ at 64 µs. The cost lands on
+  C#'s own side instead, as 26 gen-0 collections per run: frame jitter goes up 12×.
+- **So the C# figures depend on allocation-free code.** QCLR's analyzer can enforce that: QCLR2010 checks
+  `[Allocates]` marks.
+- **Why invoke varies more under Python is still open.** What is measured is that it does, run after run, under
+  identical OS settings.
+
+On average Python is faster here, but C#'s frame times are the more predictable, as long as the loop doesn't
+allocate. That predictability is the property the white paper counts as most important for physical AI.
 
 ## What the numbers say
 

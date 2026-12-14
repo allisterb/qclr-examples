@@ -58,6 +58,8 @@ def main():
     ap.add_argument("--provider", default="CPU", help="ort: CPU or XNNPACK")
     ap.add_argument("--list-providers", action="store_true")
     ap.add_argument("--rt-priority", type=int, default=0, help="SCHED_FIFO at this priority before loading (0: leave as is)")
+    ap.add_argument("--prealloc", action="store_true",
+                    help="reuse the input array and don't copy the frame (tests allocation's effect on timing)")
     ap.add_argument("--deadline-ms", type=float, default=1000 / 15, help="count frames slower than this (default 15 fps)")
     a = ap.parse_args()
     if a.rt_priority:
@@ -90,10 +92,18 @@ def main():
 
     times = [[], [], [], []]
     best, scores, first_ms = 0, None, 0.0
+    buf = np.empty((1, h, w, 3), dtype=np.float32)  # --prealloc: the input tensor, reused
     for f in range(-a.warmup, a.frames):
         a0 = time.perf_counter_ns()
-        img = Image.frombytes("RGB", (a.width, a.height), frame).resize((w, h))
-        data = np.expand_dims(np.asarray(img, dtype=np.float32) / 255.0, 0)
+        if a.prealloc:
+            # no copy of the frame (frombuffer shares it) and no new float array; Pillow's resize still makes its
+            # output image (it has no out parameter), and asarray a uint8 view of it
+            img = Image.frombuffer("RGB", (a.width, a.height), frame, "raw", "RGB", 0, 1).resize((w, h))
+            np.divide(np.asarray(img), 255.0, out=buf[0], casting="unsafe")
+            data = buf
+        else:
+            img = Image.frombytes("RGB", (a.width, a.height), frame).resize((w, h))
+            data = np.expand_dims(np.asarray(img, dtype=np.float32) / 255.0, 0)
         a1 = time.perf_counter_ns()
         interp.set_tensor(inp["index"], data)
         a2 = time.perf_counter_ns()
@@ -112,7 +122,7 @@ def main():
     total = [sum(x) for x in zip(*times)]
     result = {"lang": "python", "runtime": "python " + sys.version.split()[0], "frames": a.frames,
               "threads": a.threads, "label": labels[best], "score": round(float(scores[best]), 4),
-              "policy": os.sched_getscheduler(0), "priority": os.sched_getparam(0).sched_priority,
+              "prealloc": a.prealloc, "policy": os.sched_getscheduler(0), "priority": os.sched_getparam(0).sched_priority,
               "misses": sum(1 for t in total if t / 1e6 > a.deadline_ms), "deadline_ms": round(a.deadline_ms, 3),
               "import_ms": round((T_IMPORTED - T0) / 1e6, 3), "load_ms": round(load_ms, 3),
               "first_result_ms": round(first_ms, 3),

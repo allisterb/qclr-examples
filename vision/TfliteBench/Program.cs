@@ -9,7 +9,8 @@
 //
 // Usage: TfliteBench --model PATH --labels PATH --frame PATH [--width 640] [--height 480] [--frames 300]
 //                    [--warmup 5] [--threads 4] [--xnnpack 1|0] [--rt-priority N] [--deadline-ms 66.667]
-// (--rt-priority: sched_setscheduler(0, SCHED_FIFO, N) before loading, as bench.py does, so TFLite's worker threads
+//                    [--alloc 0|1]
+// (--alloc 1: a new frame copy and input array every frame, as Python's loop. --rt-priority: sched_setscheduler(0, SCHED_FIFO, N) before loading, as bench.py does, so TFLite's worker threads
 // inherit it; misses counts frames slower than --deadline-ms, 15 fps by default.)
 // (--xnnpack 1, the default, adds the XNNPACK delegate as tflite_runtime's Python Interpreter does on its own.)
 using System;
@@ -34,6 +35,7 @@ namespace QClrExamples.Vision
             int frames = int.Parse(Get("frames", "300")), warmup = int.Parse(Get("warmup", "5")), threads = int.Parse(Get("threads", "4"));
             int rtPriority = int.Parse(Get("rt-priority", "0"));
             double deadlineMs = double.Parse(Get("deadline-ms", (1000.0 / 15).ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture);
+            var alloc = Get("alloc", "0") != "0"; // allocate per frame as the Python loop does (tests allocation's effect)
             if (rtPriority > 0)
             {
                 Sched.SetFifo(rtPriority);
@@ -69,7 +71,17 @@ namespace QClrExamples.Vision
                     gen0 = GC.CollectionCount(0);
                 }
                 long a0 = Stopwatch.GetTimestamp();
-                resample.Run(frame, input, 1f / 255f);
+                if (alloc)
+                {
+                    // as bench.py's default: a copy of the frame (frombytes) and a new float input array each frame
+                    var copy = (byte[])frame.Clone();
+                    input = new float[inH * inW * 3];
+                    resample.Run(copy, input, 1f / 255f);
+                }
+                else
+                {
+                    resample.Run(frame, input, 1f / 255f);
+                }
                 long a1 = Stopwatch.GetTimestamp();
                 interp.SetInput(input);
                 long a2 = Stopwatch.GetTimestamp();
@@ -102,6 +114,7 @@ namespace QClrExamples.Vision
             Field(json, "label", labels[best]); Field(json, "score", scores[best]);
             Field(json, "load_ms", loadMs); Field(json, "first_result_ms", firstMs);
             Field(json, "gc_gen0", collections);
+            Field(json, "alloc", alloc ? "per-frame" : "none");
             Field(json, "policy", Sched.Policy()); Field(json, "priority", Sched.Priority());
             var misses = 0;
             foreach (var t in total)
