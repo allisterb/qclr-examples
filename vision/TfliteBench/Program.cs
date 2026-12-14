@@ -10,7 +10,7 @@
 // Usage: TfliteBench --model PATH --labels PATH --frame PATH [--width 640] [--height 480] [--frames 300]
 //                    [--warmup 5] [--threads 4] [--xnnpack 1|0] [--rt-priority N] [--deadline-ms 66.667]
 //                    [--alloc 0|1]
-// (--alloc 1: a new frame copy and input array every frame, as Python's loop. --rt-priority: sched_setscheduler(0, SCHED_FIFO, N) before loading, as bench.py does, so TFLite's worker threads
+// (--alloc 1: a new frame copy and input array every frame, as Python's loop. --rt-priority: FIFO N for the calling thread before loading (QClr.Qnx's Scheduling; bench.py uses sched_setscheduler), so TFLite's worker threads
 // inherit it; misses counts frames slower than --deadline-ms, 15 fps by default.)
 // (--xnnpack 1, the default, adds the XNNPACK delegate as tflite_runtime's Python Interpreter does on its own.)
 using System;
@@ -20,6 +20,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using QClr.Qnx;
 using QClr.TFLite;
 
 namespace QClrExamples.Vision;
@@ -39,7 +40,7 @@ internal static class Program
         var alloc = Get("alloc", "0") != "0"; // allocate per frame as the Python loop does (tests allocation's effect)
         if (rtPriority > 0)
         {
-            Sched.SetFifo(rtPriority);
+            Scheduling.Set(QnxSchedulingPolicy.Fifo, rtPriority);
         }
         var labels = File.ReadAllLines(a["labels"]);
         var frame = File.ReadAllBytes(a["frame"]);
@@ -118,7 +119,7 @@ internal static class Program
         Field(json, "load_ms", loadMs); Field(json, "first_result_ms", firstMs);
         Field(json, "gc_gen0", collections);
         Field(json, "alloc", alloc ? "per-frame" : "none");
-        Field(json, "policy", Sched.Policy()); Field(json, "priority", Sched.Priority());
+        Field(json, "policy", (int)Scheduling.Policy); Field(json, "priority", Scheduling.Priority);
         var misses = total.Count(t => t * 1000.0 / Stopwatch.Frequency > deadlineMs);
         Field(json, "misses", misses); Field(json, "deadline_ms", deadlineMs);
         foreach (var (name, t) in new[] { ("pre", times[0]), ("set", times[1]), ("invoke", times[2]), ("post", times[3]), ("total", total) })

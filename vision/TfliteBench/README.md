@@ -52,8 +52,9 @@ idle board neither half misses a frame.
 | Python, FIFO 20          | 114 | 164 | 167 | 138 | 300/300 |
 | C#, FIFO 20              | 130 | 182 | 186 | 137 | 300/300 |
 
-Both halves raise their priority the same way, with `sched_setscheduler(0, SCHED_FIFO, 20)`. Python calls it through
-its `os` module, C# through libc. TFLite's worker threads inherit the priority (`pidin` shows them at `20f`). One more
+Both halves raise the calling thread to FIFO 20 before loading the model: Python with `os.sched_setscheduler(0,
+SCHED_FIFO, 20)`, C# with QClr.Qnx's `Scheduling.Set` (`pthread_setschedparam` on the calling thread, the same effect on
+QNX). TFLite's worker threads inherit the priority (`pidin` shows them at `20f`). One more
 check helps read these numbers: with the busy loops at priority 1, where they never run ahead of the benchmark,
 frames still slow from 52 ms to 92 ms. So the remaining slowdown comes from the Pi 4 itself with four busy cores
 (throttling, or shared cache and memory). The scheduler isn't the cause, and the language isn't either.
