@@ -1,4 +1,4 @@
-// Hello: draws on the Raspberry Pi's HDMI display with QClr.Screen (task 0026).
+// Hello: draws on the Raspberry Pi's HDMI display with QClr.PiHw.Framebuffer (task 0026).
 //
 // Usage: Hello [seconds]   (default 20)
 //
@@ -7,7 +7,7 @@
 // and the slowest post.
 using System;
 using System.Diagnostics;
-using QClr.Screen;
+using QClr.PiHw.Framebuffer;
 
 namespace QClrExamples.Screen
 {

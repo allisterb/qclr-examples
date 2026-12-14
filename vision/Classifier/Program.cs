@@ -18,8 +18,8 @@
 //   --gc-stress         allocate and drop about 50 MB per inference and collect, to show Tier 2's GC can't reach Tier 0
 //   --fuzz              no inference: once connected, send CameraFeed the bad pulses in Fuzzer.cs, then exit
 //   --exit-after-writer exit once the memory it was connected to is gone (the test tool passes it)
-//   --display           show each result on the Pi's HDMI display (QClr.Screen, task 0026): the frame it classified at 2x,
-//                       the label, score and timings; drawn after the result is sent, so it only delays the next inference.
+//   --display           show each result on the Pi's HDMI display (QClr.PiHw.Framebuffer, task 0026): the frame it
+//                       classified at 2x, the label, score and timings; drawn after the result is sent, so it only delays the next inference.
 //                       Needs a boot without QNX Screen's drm-rpi5; if the display can't be opened, it runs without one
 //
 // Prints a [T2] line per inference, a counters line every 2 s, and a summary. QNX's ORT build prints many "Schema
@@ -33,7 +33,7 @@ using System.Linq;
 using System.Threading;
 using Microsoft.ML.OnnxRuntime;
 using QClr.Qnx;
-using QClr.Screen;
+using QClr.PiHw.Framebuffer;
 using QClrExamples.Vision;
 
 static class Program
