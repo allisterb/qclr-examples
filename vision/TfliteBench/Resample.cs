@@ -35,6 +35,7 @@ namespace QClrExamples.Vision
         #region Methods
         /// <summary>Resizes rgb (inWidth x inHeight x 3 bytes) into dst (outHeight x outWidth x 3 floats), times scale,
         /// clipped to 0..255 * scale as Pillow clips to bytes.</summary>
+        // SAFETY: unsafe only for the fixed block below, whose bounds are argued there.
         public unsafe void Run(byte[] rgb, float[] dst, float scale)
         {
             if (rgb.Length < inWidth * inHeight * 3 || dst.Length < outWidth * outHeight * 3)
