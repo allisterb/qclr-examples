@@ -7,8 +7,9 @@
 //
 // Needs root and the bus-0 I2C driver: i2c-bcm2711 -p0xfe205000 --b100000 --u0 (/dev/i2c0). The camera connector's
 // I2C is BSC0 on GPIO 44/45 (alt1); GPIO 0/1 are BSC0 too (alt0) and are made inputs while the program runs. Every
-// change (Power Enable, pin functions) is put back on exit; SIGINT, SIGTERM and SIGHUP are held until then. If the
-// camera was already powered, something else may be using it: the probe then skips the reset and write is refused.
+// change (Power Enable, pin functions) is put back on exit; SIGHUP, SIGINT, SIGQUIT, SIGPIPE and SIGTERM are held until
+// then. If the camera was already powered, something else may be using it: the probe then skips the reset and write is
+// refused.
 using System;
 using QClr.Rt;
 using QClr.Rt.Qnx;
@@ -17,9 +18,8 @@ using QClrExamples.Ov5647;
 static class Program
 {
     // maps and unmaps the hardware (Setup, Teardown): allocation is start-up and shutdown only (QCLR2010)
-    // SAFETY: pointers only to the two signal-mask locals, which sigprocmask reads and writes as one 64-bit sigset_t.
     [Allocates]
-    static unsafe int Main()
+    static int Main()
     {
         int command = Runtime.ArgumentCount > 1 ? ParseCommand(Runtime.Argument(1)) : Probe;
         uint register = 0, value = 1;
@@ -41,10 +41,10 @@ static class Program
         }
 
         // Held, not lost: one that arrives while the hardware is changed ends the process once it's put back.
-        ulong held = 1UL << (Libc.SIGHUP - 1) | 1UL << (Libc.SIGINT - 1) | 1UL << (Libc.SIGTERM - 1), previous;
-        if (Libc.SignalMask(Libc.SigBlock, &held, &previous) != 0)
+        int error = StopSignals.Hold();
+        if (error != 0)
         {
-            return Report("blocking signals failed", Libc.Errno(), ExitSetup);
+            return Report("blocking signals failed", error, ExitSetup);
         }
 
         int status = Setup();
@@ -59,7 +59,7 @@ static class Program
         }
 
         int restored = Teardown();
-        Libc.SignalMask(Libc.SigSetMask, &previous, null);
+        StopSignals.Restore();
         // hardware left changed matters more than why the run failed
         return restored != 0 ? restored : status;
     }

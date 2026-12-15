@@ -1,4 +1,4 @@
-<Project Sdk="QClr.Sdk/0.2.0-preview">
+<Project Sdk="QClr.Sdk/0.2.2-preview">
   <!-- The PiCar-X's ultrasonic distance sensor on a Raspberry Pi 4 under QNX: a Tier 0 program (netrt1.0), C# compiled
        ahead of time into a static QNX executable with no GC, timing the echo by polling the GPIO registers against
        the CPU cycle counter. QClr.Sdk comes from nuget.org. The QNX SDP that links it comes from QNX_HOST and

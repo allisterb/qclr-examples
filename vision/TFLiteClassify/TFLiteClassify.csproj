@@ -1,11 +1,9 @@
-<Project Sdk="QClr.Sdk/0.2.1-preview">
+<Project Sdk="QClr.Sdk/0.2.2-preview">
   <!-- Classify an image with a TensorFlow Lite model on QNX through QClr.TFLite (task 0030): a Mono program (net10.0).
-       QClr.TFLite isn't published yet, so it comes from the QCLR checkout this repository sits in (set QClrTFLiteDir
-       to use another). TFLite itself is on the target: QNX's tflite-runtime package in /usr/lib needs nothing; a copy
-       staged by the QCLR repository's tools/tflite_qnx_stage.py needs QClrTFLiteLib (its usr/lib folder), which goes
-       into the run's LD_LIBRARY_PATH. -->
+       QClr.Sdk and QClr.TFLite come from nuget.org. TFLite itself is on the target: QNX's tflite-runtime package in
+       /usr/lib needs nothing; a copy staged by the QCLR repository's tools/tflite_qnx_stage.py needs QClrTFLiteLib (its
+       usr/lib folder), which goes into the run's LD_LIBRARY_PATH. -->
   <PropertyGroup>
-    <QClrTFLiteDir Condition="'$(QClrTFLiteDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\src\QClr.TFLite\</QClrTFLiteDir>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>QClrExamples.Vision</RootNamespace>
@@ -15,12 +13,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="$(QClrTFLiteDir)QClr.TFLite.csproj" />
+    <PackageReference Include="QClr.TFLite" Version="0.2.2-preview" />
     <QClrRunEnvironment Include="LD_LIBRARY_PATH" Value="$(QClrTFLiteLib)" Condition="'$(QClrTFLiteLib)' != ''" />
   </ItemGroup>
-
-  <Target Name="_CheckQClrTFLiteDir" BeforeTargets="ResolveProjectReferences;CollectPackageReferences">
-    <Error Condition="!Exists('$(QClrTFLiteDir)QClr.TFLite.csproj')"
-           Text="QClr.TFLite isn't at '$(QClrTFLiteDir)': build inside a QCLR checkout, or set QClrTFLiteDir to its src\QClr.TFLite folder." />
-  </Target>
 </Project>

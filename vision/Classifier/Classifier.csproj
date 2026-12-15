@@ -1,13 +1,11 @@
-<Project Sdk="QClr.Sdk/0.2.0-preview">
+<Project Sdk="QClr.Sdk/0.2.2-preview">
   <!-- The managed half of the hybrid vision example (task 0023): a Tier 2 program (net10.0 on Mono) that reads the
        newest 224x224 frame CameraFeed publishes in shared memory, classifies it with MobileNet v2 through ONNX Runtime,
-       and sends the top class back to CameraFeed as a pulse. QClr.Sdk comes from nuget.org; QClr.Qnx (messaging) isn't
-       published, so it comes from the QCLR checkout this repository sits in (set QClrQnxDir to use another).
-       ONNX Runtime's QNX libraries aren't published either: QClrOrtStage names a folder of them (QNX's own ORT 1.24.4
+       and sends the top class back to CameraFeed as a pulse. QClr.Sdk, QClr.Qnx (messaging) and QClr.PiHw.Framebuffer
+       come from nuget.org.
+       ONNX Runtime's QNX libraries aren't published: QClrOrtStage names a folder of them (QNX's own ORT 1.24.4
        apk, unpacked), and QClrQnxSdp the SDP whose libcatalog they need. The model is on the target, see Program.cs. -->
   <PropertyGroup>
-    <QClrQnxDir Condition="'$(QClrQnxDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\src\QClr.Qnx.Mono\</QClrQnxDir>
-    <QClrFramebufferDir Condition="'$(QClrFramebufferDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\src\QClr.PiHw.Framebuffer.Mono\</QClrFramebufferDir>
     <QClrOrtStage Condition="'$(QClrOrtStage)' == ''">D:\qflat-ort\stage-aarch64\lib\</QClrOrtStage>
     <QClrQnxSdp Condition="'$(QClrQnxSdp)' == ''">D:\qnx800</QClrQnxSdp>
     <OutputType>Exe</OutputType>
@@ -16,7 +14,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <!-- pins ONNX Runtime's contentHash (the root repo's Directory.Build.props doesn't reach ext/) -->
+    <!-- pins the packages' contentHash (the root repo's Directory.Build.props doesn't reach ext/) -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <!-- as the root repo: drops packages .NET 10 already provides (ORT's System.Memory 4.5.5), so the restored set is
          exactly the vetted one (tests/onnx/packages.lock.json) -->
@@ -27,15 +25,15 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\FrameRing.cs" Link="Shared\FrameRing.cs" />
-    <ProjectReference Include="$(QClrQnxDir)QClr.Qnx.Mono.csproj" />
-    <!-- QClr.PiHw.Framebuffer (task 0026) for the display option, from the same checkout -->
-    <ProjectReference Include="$(QClrFramebufferDir)QClr.PiHw.Framebuffer.Mono.csproj" />
     <!-- ImageNet's class names, deployed beside the program (where and when fetched: synset.PROVENANCE.txt) -->
     <None Include="synset.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" Version="1.24.3" />
+    <PackageReference Include="QClr.Qnx" Version="0.2.2-preview" />
+    <!-- QClr.PiHw.Framebuffer (task 0026) for the display option -->
+    <PackageReference Include="QClr.PiHw.Framebuffer" Version="0.2.2-preview" />
   </ItemGroup>
 
   <ItemGroup>

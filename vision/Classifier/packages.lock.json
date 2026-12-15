@@ -11,16 +11,22 @@
           "System.Numerics.Tensors": "9.0.0"
         }
       },
+      "QClr.PiHw.Framebuffer": {
+        "type": "Direct",
+        "requested": "[0.2.2-preview, )",
+        "resolved": "0.2.2-preview",
+        "contentHash": "HdZzO7oZ/E3GtXJ1Kg8KA9BDpLyAZECKIfCAfJI/AYUQ1C/99BP3jDF4lj8OpU2rKcLpMfdHvWiFXKlJI33rvg=="
+      },
+      "QClr.Qnx": {
+        "type": "Direct",
+        "requested": "[0.2.2-preview, )",
+        "resolved": "0.2.2-preview",
+        "contentHash": "0Jaxj7+2rUstJYSiQO/iUvyo8SoadqWkpuFbyx7mt784xBdpPicwz+9v/KZxbM5Dhw4+pPuize8N79MOkhpVbw=="
+      },
       "System.Numerics.Tensors": {
         "type": "Transitive",
         "resolved": "9.0.0",
         "contentHash": "hyJB4UlpAi19Xr9AXzu2NuagKC4lPfHObNMEAA0HmqFz2rX7wKgzeYzO/jM/eBHDhnUGFFEjk5cOoJaxqg5J4A=="
-      },
-      "QClr.PiHw.Framebuffer": {
-        "type": "Project"
-      },
-      "QClr.Qnx": {
-        "type": "Project"
       }
     }
   }

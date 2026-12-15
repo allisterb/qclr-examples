@@ -1,14 +1,12 @@
-<Project Sdk="QClr.Sdk/0.2.1-preview">
+<Project Sdk="QClr.Sdk/0.2.2-preview">
   <!-- The C# half of a C#-vs-Python MobileNet v2 benchmark on QNX (bench.py is the Python half; see Program.cs).
        A Tier 2 program (net10.0 on Mono) calling QNX's own libtensorflow-lite.so (tflite-runtime 2.21) through
-       QClr.TFLite (task 0030), which isn't published yet, so it comes from the QCLR checkout this repository sits in
-       (set QClrTFLiteDir to use another). That library and its dependencies are already on the target with the Python
+       QClr.TFLite (task 0030). libtensorflow-lite.so and its dependencies are already on the target with the Python
        packages (tools/py_qnx_stage.py in the QCLR repository puts them in /data/qclr-py), so they aren't deployed: the
-       run's LD_LIBRARY_PATH points there (QClrTfliteLib overrides it). The model, labels and frame are on the target too. -->
+       run's LD_LIBRARY_PATH points there (QClrTfliteLib overrides it). The model, labels and frame are on the target
+       too. QClr.Sdk, QClr.TFLite and QClr.Qnx come from nuget.org. -->
   <PropertyGroup>
     <QClrTfliteLib Condition="'$(QClrTfliteLib)' == ''">/data/qclr-py/usr/lib</QClrTfliteLib>
-    <QClrTFLiteDir Condition="'$(QClrTFLiteDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\src\QClr.TFLite\</QClrTFLiteDir>
-    <QClrQnxDir Condition="'$(QClrQnxDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\src\QClr.Qnx.Mono\</QClrQnxDir>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>QClrExamples.Vision</RootNamespace>
@@ -23,15 +21,8 @@
   <ItemGroup>
     <QClrRunEnvironment Include="LD_LIBRARY_PATH" Value="$(QClrTfliteLib)" />
     <None Remove="bench.py" />
-    <ProjectReference Include="$(QClrTFLiteDir)QClr.TFLite.csproj" />
-    <!-- Scheduling (FIFO for the rt-priority option), from the same checkout -->
-    <ProjectReference Include="$(QClrQnxDir)QClr.Qnx.Mono.csproj" />
+    <PackageReference Include="QClr.TFLite" Version="0.2.2-preview" />
+    <!-- Scheduling (FIFO for the rt-priority option) -->
+    <PackageReference Include="QClr.Qnx" Version="0.2.2-preview" />
   </ItemGroup>
-
-  <Target Name="_CheckQClrTFLiteDir" BeforeTargets="ResolveProjectReferences;CollectPackageReferences">
-    <Error Condition="!Exists('$(QClrQnxDir)QClr.Qnx.Mono.csproj')"
-           Text="QClr.Qnx isn't at '$(QClrQnxDir)': build inside a QCLR checkout, or set QClrQnxDir to its src\QClr.Qnx.Mono folder." />
-    <Error Condition="!Exists('$(QClrTFLiteDir)QClr.TFLite.csproj')"
-           Text="QClr.TFLite isn't at '$(QClrTFLiteDir)': build inside a QCLR checkout, or set QClrTFLiteDir to its src\QClr.TFLite folder." />
-  </Target>
 </Project>

@@ -17,9 +17,8 @@ using QClrExamples.Ultrasonic;
 static class Program
 {
     // maps and unmaps the GPIO block (Setup, Teardown): allocation is start-up and shutdown only (QCLR2010)
-    // SAFETY: pointers only to the two signal-mask locals, which sigprocmask reads and writes as one 64-bit sigset_t.
     [Allocates]
-    static unsafe int Main()
+    static int Main()
     {
         uint count = DefaultCount;
         if (Runtime.ArgumentCount > 2 || (Runtime.ArgumentCount == 2
@@ -31,11 +30,10 @@ static class Program
 
         // Held, not lost: one that arrives while the pins are changed ends the process once they're put back.
         // SIGPIPE too: a closed output pipe then fails the write (EPIPE) instead of killing the process mid-run
-        ulong held = 1UL << (Libc.SIGHUP - 1) | 1UL << (Libc.SIGINT - 1) | 1UL << (SIGQUIT - 1) | 1UL << (SIGPIPE - 1)
-            | 1UL << (Libc.SIGTERM - 1), previous;
-        if (Libc.SignalMask(Libc.SigBlock, &held, &previous) != 0)
+        int error = StopSignals.Hold();
+        if (error != 0)
         {
-            return Report("blocking signals failed", Libc.Errno(), ExitSetup);
+            return Report("blocking signals failed", error, ExitSetup);
         }
 
         int status = Setup();
@@ -45,7 +43,7 @@ static class Program
         }
 
         Teardown();
-        Libc.SignalMask(Libc.SigSetMask, &previous, null);
+        StopSignals.Restore();
         return status;
     }
 
@@ -290,10 +288,6 @@ static class Program
 
         return true;
     }
-
-    // QNX signal numbers QClr.Rt's Libc doesn't name
-    private const int SIGQUIT = 3;
-    private const int SIGPIPE = 13;
 
     private const int ExitUsage = 1;
     private const int ExitSetup = 2;

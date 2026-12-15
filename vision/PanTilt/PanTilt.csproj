@@ -1,4 +1,4 @@
-<Project Sdk="QClr.Sdk/0.2.0-preview">
+<Project Sdk="QClr.Sdk/0.2.2-preview">
   <!-- The PiCar-X camera head's pan and tilt servos on a SunFounder Robot HAT, for CameraFeed's red tracking (task 0023):
        a Tier 0 library (netrt1.0). Its I2C bus is the Ov5647 example's, linked in: this library holds the unsafe code,
        so CameraFeed itself stays free of it (CS0227). -->

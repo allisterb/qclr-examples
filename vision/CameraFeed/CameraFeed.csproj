@@ -1,25 +1,23 @@
-<Project Sdk="QClr.Sdk/0.2.0-preview">
+<Project Sdk="QClr.Sdk/0.2.2-preview">
   <!-- The real-time half of the hybrid vision example (task 0023): a Tier 0 program (netrt1.0, no GC, no unsafe code)
        that streams the webcam through QClr.Usb, publishes 224x224 RGB frames into sealed shared memory, rings Tier 2's
-       doorbell and validates the results Tier 2 sends back. QClr.Sdk comes from nuget.org; QClr.Usb isn't published,
-       so it comes from the QCLR checkout this repository sits in (ext/qclr-examples): set QClrUsbDir to use another.
-       The QNX SDP that links it comes from QNX_HOST and QNX_TARGET (the SDP's qnxsdp-env script), or from
+       doorbell and validates the results Tier 2 sends back. QClr.Sdk and QClr.Usb come from nuget.org. The QNX SDP
+       that links it comes from QNX_HOST and QNX_TARGET (the SDP's qnxsdp-env script), or from
        -p:QClrQnxSdp=<SDP folder>. -->
   <PropertyGroup>
-    <QClrUsbDir Condition="'$(QClrUsbDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\src\QClr.Usb\</QClrUsbDir>
     <OutputType>Exe</OutputType>
     <TargetFramework>netrt1.0</TargetFramework>
     <RootNamespace>QClrExamples.Vision</RootNamespace>
     <!-- memory-safe C#: an unsafe block here is CS0227 -->
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <!-- QCLR1066 says Tier 0 takes no package assets; QClr.Usb's build file adds the library and its shim itself -->
+    <NoWarn>$(NoWarn);QCLR1066</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
     <Compile Include="..\Shared\FrameRing.cs" Link="Shared\FrameRing.cs" />
-    <ProjectReference Include="$(QClrUsbDir)QClr.Usb.csproj" />
+    <PackageReference Include="QClr.Usb" Version="0.2.2-preview" />
     <!-- the tracking option's camera head: the Robot HAT's I2C, the unsafe code, lives in this library -->
     <ProjectReference Include="..\PanTilt\PanTilt.csproj" />
-    <!-- the shim: the program compiles and links it (a referenced library's item doesn't reach the program yet) -->
-    <QClrNativeSource Include="$(QClrUsbDir)native\qclr_usbdi.c" Module="qclr_usbdi" Libraries="usbdi" />
   </ItemGroup>
 </Project>
