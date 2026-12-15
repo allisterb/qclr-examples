@@ -15,7 +15,7 @@ sensor's streaming set-up and the Pi's CSI-2 receiver.
 | Pin set-up | `GpioFunctions.cs` | The camera's I2C is BSC0 on GPIO 44/45 (alt1). GPIO 0/1 are BSC0 too (alt0), so they become inputs while the program runs. |
 | I2C | `I2cBus.cs` | QNX's I2C resource manager (`/dev/i2c0`) through `devctl` (`DCMD_I2C_SEND`, `DCMD_I2C_SENDRECV`). |
 | The sensor | `Ov5647Sensor.cs` | Address 0x36, 16-bit register addresses: wait for it after power-up, read/write registers, chip ID (0x300A-B = 0x5647), revision (0x302A), software reset (0x0103). |
-| Command line | `Program.cs` | Puts back everything it changed (power, pin functions) on exit; SIGINT, SIGTERM and SIGHUP wait until it has. |
+| Command line | `Program.cs` | Puts back everything it changed (power, pin functions) on exit; SIGHUP, SIGINT, SIGQUIT, SIGPIPE and SIGTERM wait until it has (QClr.Rt's `StopSignals`). |
 
 ## Build
 

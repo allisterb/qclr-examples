@@ -24,11 +24,17 @@ All four are Tier 0 programs (`netrt1.0`): C# compiled ahead of time into QNX ex
 ## Requirements
 
 - The .NET 10 SDK, on Windows or Linux (x64).
-- A licensed QNX SDP 8.0: `QNX_HOST` and `QNX_TARGET` set by its `qnxsdp-env` script, or `-p:QClrQnxSdp=<SDP folder>`.
-- For `usb/Webcam` and `vision/CameraFeed`: the QCLR repository, with this one at `ext/qclr-examples` (its submodule).
-  They use `QClr.Usb` from `src/QClr.Usb`, which isn't published yet; set `QClrUsbDir` to use another copy.
+- A licensed QNX SDP 8.0, which links Tier 0 programs. Give its folder in one of three ways:
+  - `QNX_HOST` and `QNX_TARGET`, set by the SDP's `qnxsdp-env` script;
+  - `-p:QClrQnxSdp=<SDP folder>` on each `dotnet` command;
+  - a `QClrQnxSdp` environment variable, which MSBuild reads as the property. This also covers builds from Visual
+    Studio or VS Code. In PowerShell, for example:
+    `[Environment]::SetEnvironmentVariable('QClrQnxSdp', 'C:\qnx800', 'User')`, then open a new terminal or IDE.
 
-QClr.Sdk and Microsoft's ahead-of-time compiler for your host come from nuget.org at the first build.
+  Without one, a Tier 0 build stops with QCLR1061.
+
+QClr.Sdk, the QCLR libraries the examples use (QClr.Usb, QClr.Qnx, QClr.PiHw.Framebuffer, QClr.TFLite) and Microsoft's
+ahead-of-time compiler for your host come from nuget.org at the first build. No QCLR checkout is needed.
 
 ## Build and run
 

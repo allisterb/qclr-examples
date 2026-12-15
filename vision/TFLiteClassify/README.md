@@ -26,8 +26,7 @@ TFLite must be on the target:
 dotnet run -p:QClrTFLiteLib=/data/qclr-tflite/usr/lib -- --model /data/models/mobilenet_v2.tflite --labels /data/models/labels.txt --ppm /data/models/frame.ppm
 ```
 
-QClr.TFLite isn't published yet, so this project takes it from the QCLR checkout around this repository (set
-`QClrTFLiteDir` to use another).
+QClr.Sdk and [QClr.TFLite](https://www.nuget.org/packages/QClr.TFLite) come from nuget.org at the first build.
 
 ## Example output
 
